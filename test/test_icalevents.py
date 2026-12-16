@@ -1178,3 +1178,58 @@ END:VCALENDAR"""
         self.assertEqual(
             event.component["X-MICROSOFT-CDO-BUSYSTATUS"].to_ical(), b"BUSY"
         )
+
+    def test_rdate(self):
+        ical = "test/test_data/rdate.ics"
+        start = datetime(2024, 1, 1, tzinfo=UTC)
+        end = datetime(2024, 1, 31, tzinfo=UTC)
+
+        evs = icalevents.events(file=ical, start=start, end=end, sort=True)
+        found = [(e.uid, e.start, e.end) for e in evs]
+
+        berlin = gettz("Europe/Berlin")
+        self.assertEqual(
+            found,
+            [
+                (
+                    "rdate-only",
+                    datetime(2024, 1, 1, 10, tzinfo=UTC),
+                    datetime(2024, 1, 1, 11, tzinfo=UTC),
+                ),
+                (
+                    "rrule-and-rdate",
+                    datetime(2024, 1, 1, 12, tzinfo=berlin),
+                    datetime(2024, 1, 1, 13, tzinfo=berlin),
+                ),
+                (
+                    "rdate-all-day",
+                    datetime(2024, 1, 2, tzinfo=UTC),
+                    datetime(2024, 1, 3, tzinfo=UTC),
+                ),
+                (
+                    "rrule-and-rdate",
+                    datetime(2024, 1, 3, 15, tzinfo=berlin),
+                    datetime(2024, 1, 3, 16, tzinfo=berlin),
+                ),
+                (
+                    "rdate-only",
+                    datetime(2024, 1, 5, 10, tzinfo=UTC),
+                    datetime(2024, 1, 5, 11, tzinfo=UTC),
+                ),
+                (
+                    "rrule-and-rdate",
+                    datetime(2024, 1, 8, 12, tzinfo=berlin),
+                    datetime(2024, 1, 8, 13, tzinfo=berlin),
+                ),
+                (
+                    "rdate-only",
+                    datetime(2024, 1, 9, 10, tzinfo=UTC),
+                    datetime(2024, 1, 9, 11, tzinfo=UTC),
+                ),
+                (
+                    "rdate-all-day",
+                    datetime(2024, 1, 10, tzinfo=UTC),
+                    datetime(2024, 1, 11, tzinfo=UTC),
+                ),
+            ],
+        )
