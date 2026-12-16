@@ -214,7 +214,7 @@ def create_event(component: Component, strict: bool) -> Event:
     event.summary = encode(component.get("summary"))
     event.description = encode(component.get("description"))
     event.all_day = type(component.get("dtstart").dt) is date
-    if component.get("rrule"):
+    if component.get("rrule") or component.get("rdate"):
         event.recurring = True
     event.location = encode(component.get("location"))
 
@@ -534,8 +534,8 @@ def parse_events(
 def parse_rrule(component: Component):
     """
     Extract a dateutil.rrule object from an icalendar component. Also includes
-    the component's dtstart and exdate properties. The rdate and exrule
-    properties are not yet supported.
+    the component's dtstart, rdate and exdate properties. The exrule
+    property is not yet supported.
 
     :param component: icalendar component
     :return: extracted rrule or rruleset or None
@@ -544,7 +544,7 @@ def parse_rrule(component: Component):
     dtstart = component.get("dtstart").dt
 
     # component['rrule'] can be both a scalar and a list
-    rrules = component.get("rrule")
+    rrules = component.get("rrule") or []
     if not isinstance(rrules, list):
         rrules = [rrules]
 
@@ -579,12 +579,21 @@ def parse_rrule(component: Component):
                 conform_until(until, dtstart) for until in rrules[index]["UNTIL"]
             ]
 
-    rule: rruleset = rrulestr(  # type: ignore[assignment]
-        "\n".join(x.to_ical().decode() for x in rrules),
-        dtstart=dtstart,
-        forceset=True,
-        unfold=True,
-    )
+    if rrules:
+        rule: rruleset = rrulestr(  # type: ignore[assignment]
+            "\n".join(x.to_ical().decode() for x in rrules),
+            dtstart=dtstart,
+            forceset=True,
+            unfold=True,
+        )
+    else:
+        # Only RDATE: DTSTART is the first occurrence
+        rule = rruleset()
+        rule.rdate(
+            datetime.combine(dtstart, datetime.min.time())
+            if type(dtstart) is date
+            else dtstart
+        )
 
     if component.get("exdate"):
         # Add exdates to the rruleset
@@ -599,11 +608,19 @@ def parse_rrule(component: Component):
             else:
                 rule.exdate(exd)
 
-    # TODO: What about rdates and exrules?
-    if component.get("exrule"):
-        pass
-
     if component.get("rdate"):
+        # Add rdates to the rruleset, in the same form as the exdates
+        for rd in extract_rdates(component):
+            if type(dtstart) is date:
+                if type(rd) is date:
+                    rule.rdate(datetime.combine(rd, datetime.min.time()))
+                else:
+                    rule.rdate(rd.replace(tzinfo=None))
+            else:
+                rule.rdate(rd)
+
+    # TODO: What about exrules?
+    if component.get("exrule"):
         pass
 
     return rule
@@ -623,6 +640,24 @@ def extract_exdates(component: Component) -> list[datetime]:
             dates.extend(exd.dt for exd in exd_list.dts)
     else:  # it must be a vDDDLists
         dates.extend(exd.dt for exd in exd_prop.dts)
+
+    return dates
+
+
+def extract_rdates(component: Component) -> list[datetime]:
+    """
+    Compile a list of all recurrence dates stored with a component.
+
+    :param component: icalendar iCal component
+    :return: list of recurrence dates (the start of each PERIOD value)
+    """
+    dates: list[datetime] = []
+    rd_prop = component.get("rdate")
+    rd_lists = rd_prop if isinstance(rd_prop, list) else [rd_prop]
+    for rd_list in rd_lists:
+        for rd in rd_list.dts:
+            # A PERIOD value is a (start, end or duration) tuple
+            dates.append(rd.dt[0] if isinstance(rd.dt, tuple) else rd.dt)
 
     return dates
 
