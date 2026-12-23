@@ -550,16 +550,14 @@ def parse_rrule(component: Component):
 
     def conform_until(until, dtstart):
         if type(dtstart) is datetime:
-            # If we have timezone defined adjust for daylight saving time
             if type(until) is datetime:
-                return until + abs(
-                    (
-                        until.astimezone(dtstart.tzinfo).utcoffset()
-                        if until.tzinfo is not None and dtstart.tzinfo is not None
-                        else None
-                    )
-                    or timedelta()
-                )
+                if until.tzinfo is None or dtstart.tzinfo is None:
+                    return until
+                # The rule is expanded with the UTC offset of dtstart, also after
+                # a daylight saving change. Keep the local time of UNTIL and give
+                # it that same offset, so that both are compared as local times.
+                local = until.astimezone(dtstart.tzinfo)
+                return local.replace(tzinfo=dtstart.tzinfo).astimezone(until.tzinfo)
 
             return (
                 until.astimezone(UTC)

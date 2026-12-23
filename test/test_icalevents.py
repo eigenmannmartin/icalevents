@@ -297,6 +297,41 @@ class ICalEventsTests(unittest.TestCase):
             datetime(2021, 10, 18, 13, 0, 0, 0, tzinfo=gettz("America/Boise")),
         )
 
+    def test_events_rrule_until_is_inclusive_utc_bound(self):
+        # (time zone, first start, last start in UTC): with and without a
+        # daylight saving change between the first and the last occurrence
+        cases = [
+            ("America/New_York", datetime(2024, 1, 1, 9), datetime(2024, 1, 4, 14)),
+            ("America/New_York", datetime(2024, 3, 8, 9), datetime(2024, 3, 11, 13)),
+            ("America/New_York", datetime(2024, 11, 1, 9), datetime(2024, 11, 4, 14)),
+            ("Europe/Berlin", datetime(2024, 3, 29, 9), datetime(2024, 4, 1, 7)),
+            ("Europe/Berlin", datetime(2024, 10, 25, 9), datetime(2024, 10, 28, 8)),
+            ("Asia/Tokyo", datetime(2024, 1, 1, 9), datetime(2024, 1, 4, 0)),
+            ("UTC", datetime(2024, 1, 1, 9), datetime(2024, 1, 4, 9)),
+        ]
+        for tz, first, last in cases:
+            # UNTIL is the start of the 4th occurrence, or one second before it
+            for until, count in [(last, 4), (last - timedelta(seconds=1), 3)]:
+                with self.subTest(tz=tz, first=first, until=until):
+                    content = f"""BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:until
+DTSTART;TZID={tz}:{first:%Y%m%dT%H%M%S}
+RRULE:FREQ=DAILY;UNTIL={until:%Y%m%dT%H%M%S}Z
+END:VEVENT
+END:VCALENDAR"""
+                    events = icalevents.events(
+                        string_content=content,
+                        start=first.date() - timedelta(days=1),
+                        end=first.date() + timedelta(days=10),
+                        strict=True,
+                    )
+                    self.assertEqual(
+                        [event.start.replace(tzinfo=None) for event in events],
+                        [first + timedelta(days=day) for day in range(count)],
+                    )
+
     def test_events_rrule_until(self):
         ical = "test/test_data/rrule_until.ics"
         start = date(2019, 4, 2)
