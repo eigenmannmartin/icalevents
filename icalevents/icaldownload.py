@@ -4,7 +4,7 @@ Downloads an iCal url or reads an iCal file.
 
 from __future__ import annotations
 
-from contextlib import suppress
+from email.message import Message
 from pathlib import Path
 
 import urllib3
@@ -60,10 +60,9 @@ class ICalDownload:
         if not response.data:
             raise ConnectionError("Could not get data from %s!" % url)
 
-        encoding = "utf-8"
-        if content_type := response.headers.get("content-type"):
-            with suppress(AttributeError, IndexError):
-                encoding = content_type.split("charset=")[1]
+        headers = Message()
+        headers["Content-Type"] = response.headers.get("content-type", "")
+        encoding = headers.get_content_charset() or "utf-8"
 
         return self.decode(response.data, encoding, apple_fix=apple_fix)
 
