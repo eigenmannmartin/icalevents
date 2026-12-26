@@ -133,6 +133,34 @@ class ICalEventsTests(unittest.TestCase):
         self.assertEqual(len(events), 2, "two events are found")
 
     @pook.on
+    def test_events_url_with_content_type_parameters(self):
+        for content_type, filename in [
+            ("text/calendar; charset=utf-8; method=PUBLISH", "basic.ics"),
+            ("text/calendar;charset=utf-8;component=VEVENT", "basic.ics"),
+            ('text/calendar; charset="utf-8"; method=PUBLISH', "basic.ics"),
+            ("text/calendar; charset=", "basic.ics"),
+            ("text/calendar; Charset=ISO-8859-1", "basic_latin1.ics"),
+        ]:
+            with self.subTest(content_type):
+                url = f"https://example.com/{filename}"
+
+                with open(f"test/test_data/{filename}", "rb") as file:
+                    body = file.read()
+
+                pook.get(
+                    url,
+                    reply=200,
+                    response_headers={"Content-Type": content_type},
+                    response_body=body,
+                )
+
+                events = icalevents.events(
+                    url=url, start=date(2017, 5, 18), end=date(2017, 5, 19)
+                )
+
+                self.assertEqual(len(events), 2, "two events are found")
+
+    @pook.on
     def test_exception_on_empty_events_url(self):
         url = "https://raw.githubusercontent.com/jazzband/icalevents/master/test/test_data/basic.ics"
 
