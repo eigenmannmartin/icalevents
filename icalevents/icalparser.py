@@ -277,6 +277,28 @@ def create_event(component: Component, strict: bool) -> Event:
     return event
 
 
+def in_timezone(moment: date, tz: _tzinfo) -> datetime:
+    """
+    Convert the start or end of a search to the timezone of an event.
+
+    :param moment: a date or datetime, in the timezone of the event if it has none
+    :param tz: timezone of the event
+    :return: datetime with the given timezone
+    """
+    if type(moment) is date:
+        return datetime(moment.year, moment.month, moment.day, tzinfo=tz)
+
+    if moment.tzinfo:
+        try:
+            moment = moment.astimezone(tz)
+        except OverflowError:
+            pass  # datetime.min or datetime.max
+
+    # pytz sets another tzinfo in summer than in winter. Recurring events keep
+    # the one of their first occurrence.
+    return moment.replace(tzinfo=tz)
+
+
 def parse_events(
     content: str,
     start: datetime | None = None,
@@ -375,36 +397,8 @@ def parse_events(
                     end.year, end.month, end.day
                 )
             elif type(e.start) is datetime and e.start.tzinfo:
-                f = (
-                    datetime(
-                        start.year,
-                        start.month,
-                        start.day,
-                        start.hour,
-                        start.minute,
-                        start.second,
-                        start.microsecond,
-                        tzinfo=e.start.tzinfo,
-                    )
-                    if type(start) == datetime
-                    else datetime(
-                        start.year, start.month, start.day, tzinfo=e.start.tzinfo
-                    )
-                )
-                t = (
-                    datetime(
-                        end.year,
-                        end.month,
-                        end.day,
-                        end.hour,
-                        end.minute,
-                        end.second,
-                        end.microsecond,
-                        tzinfo=e.start.tzinfo,
-                    )
-                    if type(end) == datetime
-                    else datetime(end.year, end.month, end.day, tzinfo=e.start.tzinfo)
-                )
+                f = in_timezone(start, e.start.tzinfo)
+                t = in_timezone(end, e.start.tzinfo)
             else:
                 f = (
                     start.replace(tzinfo=None)

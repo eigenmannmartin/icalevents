@@ -1178,3 +1178,51 @@ END:VCALENDAR"""
         self.assertEqual(
             event.component["X-MICROSOFT-CDO-BUSYSTATUS"].to_ical(), b"BUSY"
         )
+
+    def test_search_in_another_timezone(self):
+        # 22:00 in Los Angeles is 06:00 UTC on the next day.
+        searches = [
+            (
+                datetime(2024, 2, 6, 5, tzinfo=UTC),
+                datetime(2024, 2, 6, 7, tzinfo=UTC),
+                1,
+            ),
+            (datetime(2024, 2, 5, 21, tzinfo=UTC), datetime(2024, 2, 6, tzinfo=UTC), 0),
+            (datetime.min.replace(tzinfo=UTC), datetime.max.replace(tzinfo=UTC), 1),
+            # Without a timezone, the timezone of the event is used.
+            (datetime(2024, 2, 5, 21), datetime(2024, 2, 6), 1),
+            (date(2024, 2, 5), date(2024, 2, 6), 1),
+        ]
+        for rule in ("", "RRULE:FREQ=DAILY;COUNT=1\n"):
+            content = (
+                "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:1\n"
+                "DTSTART;TZID=America/Los_Angeles:20240205T220000\n"
+                "DTEND;TZID=America/Los_Angeles:20240205T230000\n"
+                f"{rule}END:VEVENT\nEND:VCALENDAR\n"
+            )
+            for start, end, count in searches:
+                with self.subTest(rule=rule, start=start):
+                    evs = icalevents.events(
+                        string_content=content, start=start, end=end
+                    )
+                    self.assertEqual(len(evs), count)
+
+    def test_search_recurring_event_in_summer(self):
+        # The event starts in winter. In July, 22:00 in Los Angeles is 05:00 UTC.
+        content = (
+            "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:1\n"
+            "DTSTART;TZID=America/Los_Angeles:20240205T220000\n"
+            "DTEND;TZID=America/Los_Angeles:20240205T230000\n"
+            "RRULE:FREQ=DAILY\nEND:VEVENT\nEND:VCALENDAR\n"
+        )
+        for hour, count in ((4, 0), (5, 1), (6, 0)):
+            start = datetime(2024, 7, 10, hour, 15, tzinfo=UTC)
+            end = datetime(2024, 7, 10, hour, 30, tzinfo=UTC)
+            for tz in (UTC, gettz("America/Los_Angeles")):
+                with self.subTest(hour=hour, tz=tz):
+                    evs = icalevents.events(
+                        string_content=content,
+                        start=start.astimezone(tz),
+                        end=end.astimezone(tz),
+                    )
+                    self.assertEqual(len(evs), count)
