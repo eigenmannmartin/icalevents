@@ -40,7 +40,7 @@ class Attendee(str):
         self.address = address
 
     def __repr__(self) -> str:
-        return self.address.encode("utf-8").decode("ascii")
+        return str(self.address)
 
     @property
     def params(self):
@@ -225,13 +225,13 @@ def create_event(component: Component, strict: bool) -> Event:
         elif attendees:
             event.attendee = Attendee(attendees)
 
-    try:
-        event.uid = component.get("uid").encode("utf-8").decode("ascii")
-    except (AttributeError, UnicodeDecodeError):
+    if component.get("uid") is not None:
+        event.uid = str(component.get("uid"))
+    else:
         event.uid = str(uuid4())  # Be nice - treat every event as unique
 
     if component.get("organizer"):
-        event.organizer = component.get("organizer").encode("utf-8").decode("ascii")
+        event.organizer = encode(component.get("organizer"))
     else:
         event.organizer = str(None)
 

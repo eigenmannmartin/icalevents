@@ -4,6 +4,7 @@ from datetime import datetime
 from dateutil.tz import UTC, gettz
 
 import icalevents.icalparser
+from icalevents.icalparser import parse_events
 
 
 class ICalParserTests(unittest.TestCase):
@@ -92,3 +93,41 @@ class ICalParserTests(unittest.TestCase):
         self.eventA.start = datetime(year=2017, month=2, day=3, hour=12, minute=5)
         self.eventA.end = datetime(year=2017, month=2, day=3, hour=15, minute=5)
         self.assertEqual("2017-02-03 12:05:00: Event A (3:00:00)", str(self.eventA))
+
+    def test_non_ascii_organizer_and_attendee(self):
+        content = (
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:test\r\n"
+            "BEGIN:VEVENT\r\nUID:a\r\nDTSTART:20250101T100000Z\r\n"
+            "DTEND:20250101T110000Z\r\nSUMMARY:x\r\n"
+            "ORGANIZER;CN=J:mailto:j\u00f6rg@example.com\r\n"
+            "ATTENDEE:mailto:j\u00fcrgen@example.com\r\n"
+            "END:VEVENT\r\nEND:VCALENDAR\r\n"
+        )
+        (event,) = parse_events(
+            content.encode("utf-8"),
+            start=datetime(2025, 1, 1, tzinfo=UTC),
+            end=datetime(2025, 1, 2, tzinfo=UTC),
+        )
+        self.assertEqual(event.organizer, "mailto:j\u00f6rg@example.com")
+        self.assertEqual(repr(event.attendee), "mailto:j\u00fcrgen@example.com")
+
+    def test_non_ascii_uid_recurrence_override(self):
+        content = (
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:test\r\n"
+            "BEGIN:VEVENT\r\nUID:m\u00fcller@x\r\nDTSTART:20250101T100000Z\r\n"
+            "DTEND:20250101T110000Z\r\nRRULE:FREQ=DAILY;COUNT=3\r\nSUMMARY:x\r\n"
+            "END:VEVENT\r\n"
+            "BEGIN:VEVENT\r\nUID:m\u00fcller@x\r\nRECURRENCE-ID:20250102T100000Z\r\n"
+            "DTSTART:20250102T150000Z\r\nDTEND:20250102T160000Z\r\nSUMMARY:moved\r\n"
+            "END:VEVENT\r\nEND:VCALENDAR\r\n"
+        )
+        events = parse_events(
+            content.encode("utf-8"),
+            start=datetime(2025, 1, 2, tzinfo=UTC),
+            end=datetime(2025, 1, 3, tzinfo=UTC),
+        )
+        self.assertEqual(
+            [(e.start, e.summary) for e in events],
+            [(datetime(2025, 1, 2, 15, tzinfo=UTC), "moved")],
+        )
+        self.assertEqual(events[0].uid, "m\u00fcller@x")
