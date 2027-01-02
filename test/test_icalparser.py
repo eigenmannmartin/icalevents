@@ -110,3 +110,24 @@ class ICalParserTests(unittest.TestCase):
         )
         self.assertEqual(event.organizer, "mailto:j\u00f6rg@example.com")
         self.assertEqual(repr(event.attendee), "mailto:j\u00fcrgen@example.com")
+
+    def test_non_ascii_uid_recurrence_override(self):
+        content = (
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:test\r\n"
+            "BEGIN:VEVENT\r\nUID:m\u00fcller@x\r\nDTSTART:20250101T100000Z\r\n"
+            "DTEND:20250101T110000Z\r\nRRULE:FREQ=DAILY;COUNT=3\r\nSUMMARY:x\r\n"
+            "END:VEVENT\r\n"
+            "BEGIN:VEVENT\r\nUID:m\u00fcller@x\r\nRECURRENCE-ID:20250102T100000Z\r\n"
+            "DTSTART:20250102T150000Z\r\nDTEND:20250102T160000Z\r\nSUMMARY:moved\r\n"
+            "END:VEVENT\r\nEND:VCALENDAR\r\n"
+        )
+        events = parse_events(
+            content.encode("utf-8"),
+            start=datetime(2025, 1, 2, tzinfo=UTC),
+            end=datetime(2025, 1, 3, tzinfo=UTC),
+        )
+        self.assertEqual(
+            [(e.start, e.summary) for e in events],
+            [(datetime(2025, 1, 2, 15, tzinfo=UTC), "moved")],
+        )
+        self.assertEqual(events[0].uid, "m\u00fcller@x")

@@ -225,9 +225,9 @@ def create_event(component: Component, strict: bool) -> Event:
         elif attendees:
             event.attendee = Attendee(attendees)
 
-    try:
-        event.uid = component.get("uid").encode("utf-8").decode("ascii")
-    except (AttributeError, UnicodeDecodeError):
+    if component.get("uid") is not None:
+        event.uid = str(component.get("uid"))
+    else:
         event.uid = str(uuid4())  # Be nice - treat every event as unique
 
     if component.get("organizer"):
